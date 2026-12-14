@@ -1,4 +1,4 @@
-/* 블로그 사진 — 순수 정적 PWA (1단계: 종류·사진·칸·임시저장·업로드). 설정은 config.js. ?demo=1 이면 로그인 없이 화면만. */
+/* 블로그 사진 — 순수 정적 PWA (1단계: 종류·사진·칸·임시저장·업로드 / 2단계: 초안 보기·올려·고쳐줘·버림·장소 고르기). 설정은 config.js. ?demo=1 이면 로그인 없이 화면만. */
 (() => {
 const C = window.APP_CONFIG, Q = new URLSearchParams(location.search), DEMO = Q.has('demo');
 const $app = document.getElementById('app');
@@ -105,7 +105,7 @@ function renderLogin(msg) {
 
 /* ---- 홈: 새 글 / 보관함 / 내 글 ---- */
 async function renderHome() {
-  view = 'home'; cur = null;
+  stopWatch(); view = 'home'; cur = null;
   const drafts = (await dbAll('drafts').catch(() => [])).sort((a, b) => b.updated - a.updated);
   const dItems = await Promise.all(drafts.map(async d => { const t = d.photos[0] ? await thumbUrl(d.photos[0]) : ''; return `<button class="it" data-d="${d.id}">${t ? `<img src="${t}" alt="">` : `<span class="noimg">${I.pen}</span>`}<span class="tx"><b>${esc(draftTitle(d))}</b><small>${d.type ? esc(TYPE(d.type).name) + ' · ' : ''}사진 ${d.photos.length}장 · ${when(d.updated)}</small></span><span class="st">${d.postId ? '올리는 중 멈춤' : '쓰는 중'}</span></button>`; }));
   $app.innerHTML = `${topbar(C.appName, '사진 찍고 적으면 초안을 만들어요', '', DEMO ? '' : `<button class="ib" id="out" aria-label="로그아웃">${I.out}</button>`)}
@@ -122,8 +122,17 @@ async function renderHome() {
   document.querySelectorAll('[data-d]').forEach(b => b.onclick = async () => { cur = await dbGet('drafts', b.dataset.d); if (cur) renderEditor(); });
   loadMine();
 }
+const DEMO_DRAFT = { title_options: ['성수동 칼국수 솔직후기', '가족과 다녀온 성수 칼국수', '성수 칼국수, 내돈내산 후기'], tags: ['칼국수', '성수동'], category: 28, source: 'llm', search_note: '',
+  body_md: '내돈내산 후기예요.\n\n## 한눈에 보기\n- 가게: 성수 칼국수\n- 동네: 성수동\n- 누구와: 가족\n- 먹은 메뉴: 바지락 칼국수 10,000원\n\n## 먹은 것\n바지락 칼국수를 먹었다. 국물이 진하고 면이 쫄깃했다.\n\n## 아쉬운 점\n주차는 [사장님 확인].\n\n## 검색 정보\n- 도로명 주소: 서울 성동구 예시로 1\n- 출처: https://map.naver.com/p/search/%EC%84%B1%EC%88%98\n\n## 별점 한눈에 보기\n- 종합 ★★★★☆ 4.0',
+  photo_order: ['01.jpg', '02.jpg'], fill_needed: ['주차는 [사장님 확인].'], nearby_sources: [] };
+const DEMO_ROWS = [
+  { id: 'd1', type: 'food', fields: { name: '성수 칼국수' }, status: 'drafted', draft: DEMO_DRAFT, photos: [{ path: '01.jpg' }, { path: '02.jpg' }], created_at: Date.now() - 3e5 },
+  { id: 'd2', type: 'food', fields: { name: '무거동 국밥' }, status: 'pick_place', candidates: [{ name: '무거국밥 본점', category: '한식>국밥', address: '울산 남구 무거동 1' }, { name: '무거국밥 2호점', category: '한식>국밥', address: '울산 남구 무거동 2' }], photos: [{ path: '01.jpg' }], created_at: Date.now() - 6e5 },
+  { id: 'd3', type: 'product', fields: { name: '무선 청소기' }, status: 'submitted', photos: [1, 2], created_at: Date.now() - 864e5 },
+  { id: 'd4', type: 'trip', fields: { place: '서울숲' }, status: 'error', error_from: 'submitted', error_msg: '노트북 처리 중 문제가 생겼어요(Timeout). 다시 시도해 주세요.', photos: [1], created_at: Date.now() - 2 * 864e5 },
+  { id: 'd5', type: 'daily', fields: { title: '비 오는 날' }, status: 'queued', queued_md: '20261215_photo_9_appd5.md', chosen_title: '비 오는 날 산책', photos: [1], created_at: Date.now() - 3 * 864e5 }];
 async function fetchMine() {
-  if (DEMO) return [{ id: 'a', type: 'food', fields: { name: '성수 칼국수' }, status: 'submitted', photos: [1, 2, 3], created_at: Date.now() - 3e5 }, { id: 'b', type: 'product', fields: { name: '무선 청소기' }, status: 'draft', photos: [1, 2], created_at: Date.now() - 864e5 }, { id: 'c', type: 'trip', fields: { place: '서울숲' }, status: 'approved', photos: [1], created_at: Date.now() - 2 * 864e5 }];
+  if (DEMO) return DEMO_ROWS;
   const { F, db } = await loadFB();
   const s = await F.getDocs(F.query(F.collection(db, C.collection), F.where('owner_uid', '==', user.uid), F.limit(60)));
   return s.docs.map(d => { const x = d.data(); return { id: d.id, ...x, created_at: x.created_at && x.created_at.toMillis ? x.created_at.toMillis() : 0 }; }).sort((a, b) => b.created_at - a.created_at);
@@ -132,18 +141,122 @@ async function loadMine() {
   const box = g('mine'); let rows;
   try { rows = await fetchMine(); } catch (e) { if (view === 'home' && box) box.innerHTML = `<p class="muted">불러오지 못했어요. ${esc(errMsg(e))}</p>`; return; }
   if (view !== 'home' || !g('mine')) return;
-  g('mine').innerHTML = rows.length ? rows.map(p => `<button class="it" data-p="${esc(p.id)}"><span class="noimg">${I.img}</span><span class="tx"><b>${esc(postTitle(p))}</b><small>${esc((TYPE(p.type) || {}).name || '')} · 사진 ${(p.photos || []).length}장 · ${p.created_at ? when(p.created_at) : ''}</small></span><span class="st ${esc(p.status)}">${esc(C.status[p.status] || p.status)}</span></button>`).join('') : '<p class="muted">아직 보낸 글이 없어요.</p>';
-  g('mine').querySelectorAll('[data-p]').forEach(b => b.onclick = () => { const p = rows.find(r => r.id === b.dataset.p); renderPost(p); });
+  g('mine').innerHTML = rows.length ? rows.map(p => `<button class="it" data-p="${esc(p.id)}"><span class="noimg">${I.img}</span><span class="tx"><b>${esc(p.chosen_title || postTitle(p))}</b><small>${esc((TYPE(p.type) || {}).name || '')} · 사진 ${(p.photos || []).length}장 · ${p.created_at ? when(p.created_at) : ''}</small></span><span class="st ${esc(p.status)}">${esc(C.status[p.status] || p.status)}</span></button>`).join('') : '<p class="muted">아직 보낸 글이 없어요.</p>';
+  g('mine').querySelectorAll('[data-p]').forEach(b => b.onclick = () => openPost(b.dataset.p, rows.find(r => r.id === b.dataset.p)));
+}
+
+/* ---- 내 글 한 건: 상태별 화면 (노트북 watcher 가 status 를 바꾸면 실시간 반영) ---- */
+const PH = '[사장님 확인]', WAIT = ['submitted', 'processing', 'revise_requested', 'approved', 'revise'];
+let unsub = null, pe = null, peSaveT = null;
+function stopWatch() { if (unsub) { unsub(); unsub = null; } clearTimeout(peSaveT); }
+const hl = s => s.split(esc(PH)).join(`<mark>${esc(PH)}</mark>`);
+const linkify = s => s.replace(/(https?:\/\/[^\s<]+)/g, u => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u.length > 46 ? u.slice(0, 46) + '…' : u}</a>`);
+function mdHtml(md) { return String(md || '').split('\n').map(l => { if (!l.trim()) return ''; if (/^## /.test(l)) return `<h3>${hl(esc(l.slice(3)))}</h3>`; if (/^- /.test(l)) return `<p class="li">${linkify(hl(esc(l.slice(2))))}</p>`; return `<p>${linkify(hl(esc(l)))}</p>`; }).join(''); }
+function holes() { return pe ? ((pe.title || '') + (pe.body || '')).split(PH).length - 1 : 0; }
+async function openPost(id, row) {
+  stopWatch(); view = 'post'; pe = null;
+  if (DEMO) return renderPost(row);
+  $app.innerHTML = `${topbar('불러오는 중', '', `<button class="ib" id="bk" aria-label="뒤로">${I.back}</button>`)}<div class="scroll"><p class="muted">불러오는 중…</p></div>`;
+  g('bk').onclick = () => { stopWatch(); renderHome(); };
+  const { F, db } = await loadFB(); let lastKey = '';
+  unsub = F.onSnapshot(F.doc(db, C.collection, id), s => {
+    if (view !== 'post') return;
+    if (!s.exists()) { toast('글을 찾지 못했어요'); stopWatch(); return renderHome(); }
+    const x = s.data(), p = { id, ...x, created_at: x.created_at && x.created_at.toMillis ? x.created_at.toMillis() : 0 };
+    const ga = x.draft && x.draft.generated_at && x.draft.generated_at.toMillis ? x.draft.generated_at.toMillis() : '';
+    const key = p.status + '|' + ga;
+    if (key === lastKey) return;   // 내가 저장한 고침(body_edit 등)으로 다시 그려 입력이 날아가지 않게
+    lastKey = key; renderPost(p);
+  }, e => toast('불러오지 못했어요. ' + errMsg(e)));
+}
+async function update(p, data, okMsg) {
+  if (DEMO) { Object.assign(p, data); toast(okMsg || '저장했어요'); return renderPost(p); }
+  try { await FB.F.updateDoc(FB.F.doc(FB.db, C.collection, p.id), { ...data, client_at: FB.F.serverTimestamp() }); if (okMsg) toast(okMsg); return true; }
+  catch (e) { toast('저장하지 못했어요. ' + errMsg(e)); return false; }
+}
+async function photoUrls(p, order) {
+  const byName = {}; (p.photos || []).forEach(x => { const path = x && x.path ? x.path : String(x); byName[path.split('/').pop()] = path; });
+  return Promise.all(order.map(async n => { if (DEMO || !byName[n]) return ''; try { return await FB.S.getDownloadURL(FB.S.ref(FB.st, byName[n])); } catch (e) { return ''; } }));
 }
 function renderPost(p) {
   view = 'post';
-  const msg = { submitted: '노트북이 초안을 만들기를 기다리는 중이에요. 노트북이 꺼져 있으면 켜졌을 때 처리돼요.', draft: '초안이 준비됐어요.', approved: '발행 대기열에 들어갔어요. 정해진 발행 시간에 올라가요.', discarded: '버린 글이에요.', revise: '고쳐 달라는 요청을 처리하는 중이에요.', published: '발행됐어요.' }[p.status] || '';
-  $app.innerHTML = `${topbar(postTitle(p), esc((TYPE(p.type) || {}).name || ''), `<button class="ib" id="bk" aria-label="뒤로">${I.back}</button>`)}
-  <div class="scroll"><div class="card"><span class="st ${esc(p.status)}">${esc(C.status[p.status] || p.status)}</span><p style="margin:12px 0 0;font-size:15px">${esc(msg)}</p>
-  <p class="hint">사진 ${(p.photos || []).length}장 · ${p.created_at ? when(p.created_at) : ''}</p></div>
-  <p class="hint" style="margin-top:14px">초안 보기와 올려·고쳐줘·버림 버튼은 다음 단계에서 이 화면에 생겨요.</p></div>`;
-  g('bk').onclick = renderHome;
+  const back = `<button class="ib" id="bk" aria-label="뒤로">${I.back}</button>`;
+  const head = (sub) => topbar(p.chosen_title || postTitle(p), esc((TYPE(p.type) || {}).name || '') + (sub ? ' · ' + sub : ''), back);
+  const stLabel = `<span class="st ${esc(p.status)}">${esc(C.status[p.status] || p.status)}</span>`;
+  const bindBack = () => { g('bk').onclick = () => { stopWatch(); renderHome(); }; };
+  if (p.status === 'drafted') return renderDraft(p, head, bindBack);
+  if (p.status === 'pick_place') {
+    const cs = p.candidates || [];
+    $app.innerHTML = `${head()}<div class="scroll"><div class="card">${stLabel}<p class="lead">검색하니 비슷한 곳이 ${cs.length}곳 나왔어요. 다녀온 곳을 골라 주세요.</p><p class="hint">고르면 그 가게의 주소·전화만 사실로 넣어요.</p></div>
+      <div class="list" style="margin-top:12px">${cs.map((c, i) => `<button class="it cand" data-c="${i}"><span class="noimg">${I.check}</span><span class="tx"><b>${esc(c.name)}</b><small>${esc(c.category || '')}</small><small>${esc(c.road_address || c.address || '')}</small></span></button>`).join('')}
+      <button class="it cand" data-c="none"><span class="noimg">${I.x}</span><span class="tx"><b>여기 없어요</b><small>검색 정보 빼고 내가 적은 내용으로만 써요</small></span></button></div></div>`;
+    bindBack();
+    document.querySelectorAll('[data-c]').forEach(b => b.onclick = async () => {
+      const v = b.dataset.c, picked = v === 'none' ? { none: true } : Object.fromEntries(Object.entries(cs[+v]).filter(([, x]) => typeof x === 'string'));
+      document.querySelectorAll('[data-c]').forEach(x => x.disabled = true);
+      if (await update(p, { status: 'submitted', picked_place: picked }, '골랐어요. 노트북이 초안을 만들어요.') === false) document.querySelectorAll('[data-c]').forEach(x => x.disabled = false);
+    });
+    return;
+  }
+  if (p.status === 'error') {
+    const hasDraft = !!(p.draft && p.draft.body_md), retry = p.error_from === 'approved' ? 'approved' : 'submitted';
+    $app.innerHTML = `${head()}<div class="scroll"><div class="card warnc">${stLabel}<p class="lead" style="display:flex;gap:8px;align-items:flex-start">${I.alert}<span>${esc(p.error_msg || '노트북에서 처리하다 문제가 생겼어요.')}</span></p></div></div>
+      <div class="bar"><div><button class="btn" id="dis">버림</button>${hasDraft ? '<button class="btn" id="todraft">초안으로</button>' : ''}<button class="btn pri" id="re">다시 시도</button></div></div>`;
+    bindBack();
+    g('re').onclick = () => update(p, { status: retry }, '다시 보냈어요. 노트북에서 처리 중이에요.');
+    if (g('todraft')) g('todraft').onclick = () => update(p, { status: 'drafted' });
+    g('dis').onclick = () => { if (confirm('이 글을 버릴까요? 블로그에 올라가지 않아요.')) update(p, { status: 'discarded' }, '버렸어요'); };
+    return;
+  }
+  const waitMsg = { submitted: '노트북이 초안을 만들 차례를 기다리고 있어요. 보통 1~2분 걸려요. 노트북이 꺼져 있으면 켜진 뒤 처리돼요.', processing: '노트북에서 처리 중이에요. 보통 1~2분 걸려요.', revise_requested: '고쳐 달라는 내용으로 다시 쓰는 중이에요. 보통 1~2분 걸려요.', approved: '발행 대기열에 넣는 중이에요. 잠시만요.', revise: '고쳐 달라는 요청을 처리하는 중이에요.' }[p.status];
+  const doneMsg = { queued: '발행 대기열에 들어갔어요. 정해진 발행 시간에 블로그에 올라가요.', discarded: '버린 글이에요. 블로그에 올라가지 않아요.', published: '블로그에 발행됐어요.' }[p.status] || '';
+  const body = p.body_edit || (p.draft && p.draft.body_md) || '';
+  $app.innerHTML = `${head()}<div class="scroll"><div class="card">${stLabel}<p class="lead">${esc(waitMsg || doneMsg)}</p>${WAIT.includes(p.status) ? '<div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>' : ''}
+    <p class="hint">사진 ${(p.photos || []).length}장 · ${p.created_at ? when(p.created_at) : ''}${p.queued_md ? ' · ' + esc(p.queued_md) : ''}</p></div>
+    ${body && !WAIT.includes(p.status) ? `<div class="sec"><h2>본문</h2><div class="card prev">${mdHtml(body)}</div></div>` : ''}</div>
+    ${p.status === 'submitted' ? '<div class="bar"><div><button class="btn wide" id="dis">이 글 버리기</button></div></div>' : ''}`;
+  bindBack();
+  if (g('dis')) g('dis').onclick = () => { if (confirm('이 글을 버릴까요? 노트북이 초안을 만들지 않아요.')) update(p, { status: 'discarded' }, '버렸어요'); };
 }
+async function renderDraft(p, head, bindBack) {
+  const d = p.draft || {}, opts = d.title_options || [];
+  pe = { id: p.id, title: p.chosen_title || opts[0] || '', body: p.body_edit || d.body_md || '', order: (p.photo_order || d.photo_order || []).slice(), editing: false };
+  const urls = await photoUrls(p, pe.order);
+  if (view !== 'post') return;
+  const urlOf = {}; pe.order.forEach((n, i) => urlOf[n] = urls[i]);
+  $app.innerHTML = `${head('초안')}<div class="scroll">
+    ${d.source === 'template' ? '<div class="card warnc"><p class="lead">글 생성이 잘 안 돼서 적은 내용만 정리했어요. 고쳐줘로 다시 써 달라고 할 수 있어요.</p></div>' : ''}
+    ${d.search_note ? `<p class="hint">${esc(d.search_note)}</p>` : ''}
+    <div class="sec"><h2>제목 <small>하나 고르거나 직접 고쳐요</small></h2><div class="opts">${opts.map((t, i) => `<button class="opt${pe.title === t ? ' on' : ''}" data-o="${i}" aria-pressed="${pe.title === t}"><span class="n">${i + 1}</span><span>${hl(esc(t))}</span></button>`).join('')}</div>
+      <input id="ttl" value="${esc(pe.title)}" aria-label="제목" style="margin-top:8px"></div>
+    <div id="holes"></div>
+    <div class="sec"><h2>본문 <small><button class="lnk" id="edit">${I.pen}직접 고치기</button></small></h2><div class="card prev" id="prev">${mdHtml(pe.body)}</div><textarea id="bed" rows="16" hidden>${esc(pe.body)}</textarea></div>
+    <div class="sec"><h2>사진 순서 <small>1번이 대표 사진</small></h2><div class="phs" id="pord"></div></div>
+    <div id="rv" class="sec" hidden><h2>어떻게 고칠까요?</h2><div class="rvrow"><input id="rvn" maxlength="500" placeholder="예: 더 짧게, 주차는 건물 뒤 공영주차장"><button class="btn pri" id="rvs">보내기</button></div><p class="hint">적은 사실은 글에 그대로 반영돼요.</p></div>
+  </div>
+  <div class="bar"><div><button class="btn" id="dis">버림</button><button class="btn" id="fix">고쳐줘</button><button class="btn pri" id="ok">${I.check}올려</button></div></div>`;
+  bindBack();
+  const paintOrder = () => { g('pord').innerHTML = pe.order.map((n, i) => `<div class="ph"><img src="${urlOf[n] || ''}" alt="사진 ${i + 1}"><div class="no">${i + 1}번${i === 0 ? '<small>대표 사진</small>' : ''}</div><button class="ib" data-mv="-1" data-i="${i}" aria-label="앞으로" ${i === 0 ? 'disabled' : ''}>${I.up}</button><button class="ib" data-mv="1" data-i="${i}" aria-label="뒤로" ${i === pe.order.length - 1 ? 'disabled' : ''}>${I.down}</button></div>`).join('');
+    g('pord').querySelectorAll('[data-mv]').forEach(b => b.onclick = () => { const i = +b.dataset.i, j = i + +b.dataset.mv; [pe.order[i], pe.order[j]] = [pe.order[j], pe.order[i]]; paintOrder(); saveEdits(p); }); };
+  const paintHoles = () => { const n = holes(); g('holes').innerHTML = n ? `<div class="card warnc" style="margin-top:14px"><p class="lead" style="display:flex;gap:8px;align-items:flex-start">${I.alert}<span>빈칸 ${esc(PH)} ${n}곳을 채워야 올릴 수 있어요. 본문 "직접 고치기"로 채우거나, 고쳐줘에 사실을 적어 주세요.</span></p></div>` : ''; g('ok').disabled = n > 0; };
+  paintOrder(); paintHoles();
+  document.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { pe.title = opts[+b.dataset.o]; g('ttl').value = pe.title; document.querySelectorAll('[data-o]').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); paintHoles(); saveEdits(p); });
+  g('ttl').oninput = () => { pe.title = g('ttl').value; document.querySelectorAll('[data-o]').forEach(x => { const on = opts[+x.dataset.o] === pe.title; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); paintHoles(); saveEdits(p); };
+  g('edit').onclick = () => { pe.editing = !pe.editing; g('bed').hidden = !pe.editing; g('prev').hidden = pe.editing; g('edit').innerHTML = pe.editing ? `${I.check}미리보기` : `${I.pen}직접 고치기`; if (pe.editing) { const t = g('bed'); t.focus(); const k = t.value.indexOf(PH); if (k >= 0) t.setSelectionRange(k, k + PH.length); } else g('prev').innerHTML = mdHtml(pe.body); };
+  g('bed').oninput = () => { pe.body = g('bed').value; paintHoles(); saveEdits(p); };
+  g('fix').onclick = () => { g('rv').hidden = false; g('rv').scrollIntoView({ behavior: 'smooth', block: 'center' }); g('rvn').focus(); };
+  g('rvs').onclick = async () => { const n = g('rvn').value.trim(); if (!n) { toast('고칠 내용을 한 줄 적어 주세요'); return; } g('rvs').disabled = true; clearTimeout(peSaveT); if (await update(p, { status: 'revise_requested', revise_note: n, ...edits(p) }, '보냈어요. 노트북이 다시 써요(1~2분).') === false) g('rvs').disabled = false; };
+  g('dis').onclick = () => { if (confirm('이 초안을 버릴까요? 블로그에 올라가지 않아요.')) { clearTimeout(peSaveT); update(p, { status: 'discarded' }, '버렸어요'); } };
+  g('ok').onclick = async () => {
+    if (holes()) { paintHoles(); return; }
+    if (!pe.title.trim()) { toast('제목을 골라 주세요'); return; }
+    if (!confirm('발행 대기열에 넣을까요?\n정해진 발행 시간에 블로그에 올라가요.')) return;
+    clearTimeout(peSaveT); g('ok').disabled = true;
+    if (await update(p, { status: 'approved', ...edits(p) }, '올렸어요. 노트북이 대기열에 넣어요.') === false) g('ok').disabled = false;
+  };
+}
+function edits(p) { const d = p.draft || {}, o = { chosen_title: pe.title.trim(), photo_order: pe.order }; if (pe.body !== (d.body_md || '')) o.body_edit = pe.body; return o; }
+function saveEdits(p) { clearTimeout(peSaveT); peSaveT = setTimeout(() => { if (view === 'post' && pe && pe.id === p.id && !DEMO) update(p, { status: 'drafted', ...edits(p) }); }, 1200); }
 
 /* ---- 글 쓰기 ---- */
 function starsSvg(v) {

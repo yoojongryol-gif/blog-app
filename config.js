@@ -10,7 +10,7 @@ window.APP_CONFIG = {
   collection: 'blog_posts',
   inbox: 'blog_inbox',          // Storage: blog_inbox/{uid}/{postId}/NN.jpg
   maxSide: 2048, jpegQuality: 0.86, maxBytes: 9.5 * 1024 * 1024, maxPhotos: 40,
-  clientVer: 'blog-app-1',
+  clientVer: 'blog-app-2',
   /* 글 종류별 세부 항목. 모든 칸은 선택 입력(비우면 글에서 빠짐). kind: text|area|date|choice|menu */
   types: [
     { id: 'food', name: '맛집', nearby: '정확한 주소·전화·영업시간·주변 가볼 곳을 검색해 덧붙여요', fields: [
@@ -40,5 +40,5 @@ window.APP_CONFIG = {
       ratings: [['overall', '종합'], ['sights', '볼거리'], ['access', '접근성'], ['facility', '편의시설'], ['value', '가성비']] },
     { id: 'daily', name: '일상', fields: [{ k: 'title', l: '제목 한 줄' }, { k: 'memo', l: '자유 메모', kind: 'area', rows: 7 }], ratings: [] }
   ],
-  status: { submitted: '접수', draft: '초안', revise: '고치는 중', approved: '올려', published: '발행됨', discarded: '버림' }
+  status: { submitted: '처리 대기', processing: '처리 중', pick_place: '장소 고르기', drafted: '초안 도착', revise_requested: '고치는 중', approved: '올리는 중', queued: '발행 대기열', error: '오류', published: '발행됨', discarded: '버림', draft: '초안', revise: '고치는 중' }
 };
