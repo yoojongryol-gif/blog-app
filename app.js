@@ -151,7 +151,7 @@ let unsub = null, pe = null, peSaveT = null;
 function stopWatch() { if (unsub) { unsub(); unsub = null; } clearTimeout(peSaveT); }
 const hl = s => s.split(esc(PH)).join(`<mark>${esc(PH)}</mark>`);
 const linkify = s => s.replace(/(https?:\/\/[^\s<]+)/g, u => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u.length > 46 ? u.slice(0, 46) + '…' : u}</a>`);
-function mdHtml(md) { return String(md || '').split('\n').map(l => { if (!l.trim()) return ''; if (/^## /.test(l)) return `<h3>${hl(esc(l.slice(3)))}</h3>`; if (/^- /.test(l)) return `<p class="li">${linkify(hl(esc(l.slice(2))))}</p>`; return `<p>${linkify(hl(esc(l)))}</p>`; }).join(''); }
+function mdHtml(md, urlOf) { return String(md || '').split('\n').map(l => { if (!l.trim()) return ''; const im = /^!\[\]\(([^)]+)\)$/.exec(l.trim()); if (im) return urlOf && urlOf[im[1]] ? `<img class="inl" src="${esc(urlOf[im[1]])}" alt="사진" loading="lazy">` : ''; if (/^## /.test(l)) return `<h3>${hl(esc(l.slice(3)))}</h3>`; if (/^- /.test(l)) return `<p class="li">${linkify(hl(esc(l.slice(2))))}</p>`; return `<p>${linkify(hl(esc(l)))}</p>`; }).join(''); }
 function holes() { return pe ? ((pe.title || '') + (pe.body || '')).split(PH).length - 1 : 0; }
 async function openPost(id, row) {
   stopWatch(); view = 'post'; pe = null;
@@ -176,6 +176,8 @@ async function update(p, data, okMsg) {
 }
 async function photoUrls(p, order) {
   const byName = {}; (p.photos || []).forEach(x => { const path = x && x.path ? x.path : String(x); byName[path.split('/').pop()] = path; });
+  const fx = p.photos_fixed || {}, inf = p.photo_info || {};   // 노트북이 보정한 사진이 있으면 그것을, 1번이 간판이면 자른 사진을 보여 준다
+  order.forEach((n, i) => { const cv = i === 0 && inf[n] && inf[n].cover; if (fx[n]) byName[n] = (cv && fx[cv]) || fx[n]; });
   return Promise.all(order.map(async n => { if (DEMO || !byName[n]) return ''; try { return await FB.S.getDownloadURL(FB.S.ref(FB.st, byName[n])); } catch (e) { return ''; } }));
 }
 function renderPost(p) {
@@ -209,7 +211,7 @@ function renderPost(p) {
     return;
   }
   const waitMsg = { submitted: '노트북이 초안을 만들 차례를 기다리고 있어요. 보통 1~2분 걸려요. 노트북이 꺼져 있으면 켜진 뒤 처리돼요.', processing: '노트북에서 처리 중이에요. 보통 1~2분 걸려요.', revise_requested: '고쳐 달라는 내용으로 다시 쓰는 중이에요. 보통 1~2분 걸려요.', approved: '발행 대기열에 넣는 중이에요. 잠시만요.', revise: '고쳐 달라는 요청을 처리하는 중이에요.' }[p.status];
-  const doneMsg = { queued: '발행 대기열에 들어갔어요. 정해진 발행 시간에 블로그에 올라가요.', discarded: '버린 글이에요. 블로그에 올라가지 않아요.', published: '블로그에 발행됐어요.' }[p.status] || '';
+  const doneMsg = { queued: '발행 대기열에 들어갔어요. 블로그에 올라가면 여기에 발행됨으로 바뀌어요.', discarded: '버린 글이에요. 블로그에 올라가지 않아요.', published: '블로그에 발행됐어요.' }[p.status] || '';
   const body = p.body_edit || (p.draft && p.draft.body_md) || '';
   $app.innerHTML = `${head()}<div class="scroll"><div class="card">${stLabel}<p class="lead">${esc(waitMsg || doneMsg)}</p>${WAIT.includes(p.status) ? '<div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>' : ''}
     <p class="hint">사진 ${(p.photos || []).length}장 · ${p.created_at ? when(p.created_at) : ''}${p.queued_md ? ' · ' + esc(p.queued_md) : ''}</p></div>
@@ -224,25 +226,26 @@ async function renderDraft(p, head, bindBack) {
   const urls = await photoUrls(p, pe.order);
   if (view !== 'post') return;
   const urlOf = {}; pe.order.forEach((n, i) => urlOf[n] = urls[i]);
+  const prevHtml = () => d.layout_md && pe.body === (d.body_md || '') && pe.order.join() === (d.photo_order || []).join() ? mdHtml(d.layout_md, urlOf) : (d.layout_md ? '<p class="hint">글이나 사진 순서를 바꿨어요. 사진 자리는 올릴 때 새로 맞춰요.</p>' : '') + mdHtml(pe.body);
   $app.innerHTML = `${head('초안')}<div class="scroll">
     ${d.source === 'template' ? '<div class="card warnc"><p class="lead">글 생성이 잘 안 돼서 적은 내용만 정리했어요. 고쳐줘로 다시 써 달라고 할 수 있어요.</p></div>' : ''}
     ${d.search_note ? `<p class="hint">${esc(d.search_note)}</p>` : ''}
     <div class="sec"><h2>제목 <small>하나 고르거나 직접 고쳐요</small></h2><div class="opts">${opts.map((t, i) => `<button class="opt${pe.title === t ? ' on' : ''}" data-o="${i}" aria-pressed="${pe.title === t}"><span class="n">${i + 1}</span><span>${hl(esc(t))}</span></button>`).join('')}</div>
       <input id="ttl" value="${esc(pe.title)}" aria-label="제목" style="margin-top:8px"></div>
     <div id="holes"></div>
-    <div class="sec"><h2>본문 <small><button class="lnk" id="edit">${I.pen}직접 고치기</button></small></h2><div class="card prev" id="prev">${mdHtml(pe.body)}</div><textarea id="bed" rows="16" hidden>${esc(pe.body)}</textarea></div>
-    <div class="sec"><h2>사진 순서 <small>1번이 대표 사진</small></h2><div class="phs" id="pord"></div></div>
+    <div class="sec"><h2>본문 <small><button class="lnk" id="edit">${I.pen}직접 고치기</button></small></h2><div class="card prev" id="prev">${prevHtml()}</div><textarea id="bed" rows="16" hidden>${esc(pe.body)}</textarea></div>
+    <div class="sec"><h2>사진 순서 <small>1번이 대표 사진</small></h2>${d.photo_note ? `<p class="hint">${esc(d.photo_note)}</p>` : ''}<div class="phs" id="pord"></div></div>
     <div id="rv" class="sec" hidden><h2>어떻게 고칠까요?</h2><div class="rvrow"><input id="rvn" maxlength="500" placeholder="예: 더 짧게, 주차는 건물 뒤 공영주차장"><button class="btn pri" id="rvs">보내기</button></div><p class="hint">적은 사실은 글에 그대로 반영돼요.</p></div>
   </div>
   <div class="bar"><div><button class="btn" id="dis">버림</button><button class="btn" id="fix">고쳐줘</button><button class="btn pri" id="ok">${I.check}올려</button></div></div>`;
   bindBack();
   const paintOrder = () => { g('pord').innerHTML = pe.order.map((n, i) => `<div class="ph"><img src="${urlOf[n] || ''}" alt="사진 ${i + 1}"><div class="no">${i + 1}번${i === 0 ? '<small>대표 사진</small>' : ''}</div><button class="ib" data-mv="-1" data-i="${i}" aria-label="앞으로" ${i === 0 ? 'disabled' : ''}>${I.up}</button><button class="ib" data-mv="1" data-i="${i}" aria-label="뒤로" ${i === pe.order.length - 1 ? 'disabled' : ''}>${I.down}</button></div>`).join('');
-    g('pord').querySelectorAll('[data-mv]').forEach(b => b.onclick = () => { const i = +b.dataset.i, j = i + +b.dataset.mv; [pe.order[i], pe.order[j]] = [pe.order[j], pe.order[i]]; paintOrder(); saveEdits(p); }); };
+    g('pord').querySelectorAll('[data-mv]').forEach(b => b.onclick = () => { const i = +b.dataset.i, j = i + +b.dataset.mv; [pe.order[i], pe.order[j]] = [pe.order[j], pe.order[i]]; paintOrder(); if (!pe.editing) g('prev').innerHTML = prevHtml(); saveEdits(p); }); };
   const paintHoles = () => { const n = holes(); g('holes').innerHTML = n ? `<div class="card warnc" style="margin-top:14px"><p class="lead" style="display:flex;gap:8px;align-items:flex-start">${I.alert}<span>빈칸 ${esc(PH)} ${n}곳을 채워야 올릴 수 있어요. 본문 "직접 고치기"로 채우거나, 고쳐줘에 사실을 적어 주세요.</span></p></div>` : ''; g('ok').disabled = n > 0; };
   paintOrder(); paintHoles();
   document.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { pe.title = opts[+b.dataset.o]; g('ttl').value = pe.title; document.querySelectorAll('[data-o]').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); paintHoles(); saveEdits(p); });
   g('ttl').oninput = () => { pe.title = g('ttl').value; document.querySelectorAll('[data-o]').forEach(x => { const on = opts[+x.dataset.o] === pe.title; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); paintHoles(); saveEdits(p); };
-  g('edit').onclick = () => { pe.editing = !pe.editing; g('bed').hidden = !pe.editing; g('prev').hidden = pe.editing; g('edit').innerHTML = pe.editing ? `${I.check}미리보기` : `${I.pen}직접 고치기`; if (pe.editing) { const t = g('bed'); t.focus(); const k = t.value.indexOf(PH); if (k >= 0) t.setSelectionRange(k, k + PH.length); } else g('prev').innerHTML = mdHtml(pe.body); };
+  g('edit').onclick = () => { pe.editing = !pe.editing; g('bed').hidden = !pe.editing; g('prev').hidden = pe.editing; g('edit').innerHTML = pe.editing ? `${I.check}미리보기` : `${I.pen}직접 고치기`; if (pe.editing) { const t = g('bed'); t.focus(); const k = t.value.indexOf(PH); if (k >= 0) t.setSelectionRange(k, k + PH.length); } else g('prev').innerHTML = prevHtml(); };
   g('bed').oninput = () => { pe.body = g('bed').value; paintHoles(); saveEdits(p); };
   g('fix').onclick = () => { g('rv').hidden = false; g('rv').scrollIntoView({ behavior: 'smooth', block: 'center' }); g('rvn').focus(); };
   g('rvs').onclick = async () => { const n = g('rvn').value.trim(); if (!n) { toast('고칠 내용을 한 줄 적어 주세요'); return; } g('rvs').disabled = true; clearTimeout(peSaveT); if (await update(p, { status: 'revise_requested', revise_note: n, ...edits(p) }, '보냈어요. 노트북이 다시 써요(1~2분).') === false) g('rvs').disabled = false; };
@@ -250,7 +253,7 @@ async function renderDraft(p, head, bindBack) {
   g('ok').onclick = async () => {
     if (holes()) { paintHoles(); return; }
     if (!pe.title.trim()) { toast('제목을 골라 주세요'); return; }
-    if (!confirm('발행 대기열에 넣을까요?\n정해진 발행 시간에 블로그에 올라가요.')) return;
+    if (!confirm('발행 대기열에 넣을까요?')) return;
     clearTimeout(peSaveT); g('ok').disabled = true;
     if (await update(p, { status: 'approved', ...edits(p) }, '올렸어요. 노트북이 대기열에 넣어요.') === false) g('ok').disabled = false;
   };

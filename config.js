@@ -10,7 +10,7 @@ window.APP_CONFIG = {
   collection: 'blog_posts',
   inbox: 'blog_inbox',          // Storage: blog_inbox/{uid}/{postId}/NN.jpg
   maxSide: 2048, jpegQuality: 0.86, maxBytes: 9.5 * 1024 * 1024, maxPhotos: 40,
-  clientVer: 'blog-app-2',
+  clientVer: 'blog-app-3',
   /* 글 종류별 세부 항목. 모든 칸은 선택 입력(비우면 글에서 빠짐). kind: text|area|date|choice|menu */
   types: [
     { id: 'food', name: '맛집', nearby: '정확한 주소·전화·영업시간·주변 가볼 곳을 검색해 덧붙여요', fields: [
