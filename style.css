@@ -111,7 +111,7 @@ input[type=date]{-webkit-appearance:none;appearance:none;display:block}
 .opt{display:flex;gap:10px;align-items:center;text-align:left;min-height:52px;padding:10px 12px;border-radius:14px;border:1px solid var(--line);background:var(--card);font-size:15px;font-weight:600;cursor:pointer}
 .opt .n{width:26px;height:26px;border-radius:50%;background:var(--accsoft);color:var(--acc);display:grid;place-items:center;font-size:13px;flex:none}
 .opt.on{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}.opt.on .n{background:var(--acc);color:var(--acc-ink)}
-.prev{font-size:15px;line-height:1.7}.prev h3{font-size:16px;margin:16px 0 6px}.prev h3:first-child{margin-top:0}.prev p{margin:0 0 6px}.prev p.li{padding-left:4px}
+.prev{font-size:17px;line-height:1.85;word-break:keep-all;overflow-wrap:anywhere}.prev h3{font-size:19px;line-height:1.45;margin:26px 0 8px}.prev h3:first-child{margin-top:0}.prev p{margin:0 0 14px}.prev p.li{padding-left:4px;margin-bottom:4px}
 .prev a{color:var(--acc);word-break:break-all}
 mark{background:#ffe08a;color:#2b2420;border-radius:4px;padding:0 3px;font-weight:700}
 .lnk{border:0;background:transparent;color:var(--acc);font-weight:600;font-size:13px;display:inline-flex;align-items:center;gap:4px;min-height:36px;cursor:pointer}.lnk svg{width:16px;height:16px}
@@ -124,3 +124,7 @@ mark{background:#ffe08a;color:#2b2420;border-radius:4px;padding:0 3px;font-weigh
 [hidden]{display:none!important}
 .prev p.li::before{content:"· ";color:var(--sub)}
 .prev img.inl{display:block;width:100%;height:auto;border-radius:12px;margin:10px 0}
+.prev p.cap{margin:-2px 0 18px;font-size:15px;line-height:1.7;color:var(--sub)}
+.ph{flex-wrap:wrap}.capb{flex:1 0 100%}.capb textarea{width:100%;min-height:84px;font-size:16px;line-height:1.6}
+.capb details{margin-top:4px;font-size:13px;color:var(--sub)}.capb summary{min-height:36px;display:flex;align-items:center;cursor:pointer}.capb details p{margin:0 0 6px;line-height:1.6}
+.qa{display:block;margin-bottom:14px}.qa span{display:block;font-size:15px;line-height:1.55;margin-bottom:6px}.qa textarea{width:100%;font-size:16px;line-height:1.6}

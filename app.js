@@ -124,9 +124,11 @@ async function renderHome() {
 }
 const DEMO_DRAFT = { title_options: ['성수동 칼국수 솔직후기', '가족과 다녀온 성수 칼국수', '성수 칼국수, 내돈내산 후기'], tags: ['칼국수', '성수동'], category: 28, source: 'llm', search_note: '',
   body_md: '내돈내산 후기예요.\n\n## 한눈에 보기\n- 가게: 성수 칼국수\n- 동네: 성수동\n- 누구와: 가족\n- 먹은 메뉴: 바지락 칼국수 10,000원\n\n## 먹은 것\n바지락 칼국수를 먹었다. 국물이 진하고 면이 쫄깃했다.\n\n## 아쉬운 점\n주차는 [사장님 확인].\n\n## 검색 정보\n- 도로명 주소: 서울 성동구 예시로 1\n- 출처: https://map.naver.com/p/search/%EC%84%B1%EC%88%98\n\n## 별점 한눈에 보기\n- 종합 ★★★★☆ 4.0',
+  layout_md: '![](01.jpg)\n\n## 먹은 것\n바지락 칼국수를 먹었다. 국물이 진하고 면이 쫄깃했다.\n\n![](02.jpg)\n\n## 아쉬운 점\n주차는 [사장님 확인].',
+  captions: { '01.jpg': '가게 앞 간판이에요. 흰 바탕에 가게 이름이 적혀 있어요.', '02.jpg': '바지락 칼국수예요. 바지락이 면 위에 올라가 있어요.' }, questions: ['같이 간 가족은 어떤 점을 좋아했나요?', '두 번째 사진의 반찬 이름을 아시나요?'],
   photo_order: ['01.jpg', '02.jpg'], fill_needed: ['주차는 [사장님 확인].'], nearby_sources: [] };
 const DEMO_ROWS = [
-  { id: 'd1', type: 'food', fields: { name: '성수 칼국수' }, status: 'drafted', draft: DEMO_DRAFT, photos: [{ path: '01.jpg' }, { path: '02.jpg' }], created_at: Date.now() - 3e5 },
+  { id: 'd1', type: 'food', fields: { name: '성수 칼국수' }, status: 'drafted', draft: DEMO_DRAFT, photo_info: { '01.jpg': { facts: '["흰 바탕 간판","유리문"]' }, '02.jpg': { facts: '["바지락","흰 그릇","배추김치"]' } }, photos: [{ path: '01.jpg' }, { path: '02.jpg' }], created_at: Date.now() - 3e5 },
   { id: 'd2', type: 'food', fields: { name: '무거동 국밥' }, status: 'pick_place', candidates: [{ name: '무거국밥 본점', category: '한식>국밥', address: '울산 남구 무거동 1' }, { name: '무거국밥 2호점', category: '한식>국밥', address: '울산 남구 무거동 2' }], photos: [{ path: '01.jpg' }], created_at: Date.now() - 6e5 },
   { id: 'd3', type: 'product', fields: { name: '무선 청소기' }, status: 'submitted', photos: [1, 2], created_at: Date.now() - 864e5 },
   { id: 'd4', type: 'trip', fields: { place: '서울숲' }, status: 'error', error_from: 'submitted', error_msg: '노트북 처리 중 문제가 생겼어요(Timeout). 다시 시도해 주세요.', photos: [1], created_at: Date.now() - 2 * 864e5 },
@@ -151,8 +153,11 @@ let unsub = null, pe = null, peSaveT = null;
 function stopWatch() { if (unsub) { unsub(); unsub = null; } clearTimeout(peSaveT); }
 const hl = s => s.split(esc(PH)).join(`<mark>${esc(PH)}</mark>`);
 const linkify = s => s.replace(/(https?:\/\/[^\s<]+)/g, u => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u.length > 46 ? u.slice(0, 46) + '…' : u}</a>`);
-function mdHtml(md, urlOf) { return String(md || '').split('\n').map(l => { if (!l.trim()) return ''; const im = /^!\[\]\(([^)]+)\)$/.exec(l.trim()); if (im) return urlOf && urlOf[im[1]] ? `<img class="inl" src="${esc(urlOf[im[1]])}" alt="사진" loading="lazy">` : ''; if (/^## /.test(l)) return `<h3>${hl(esc(l.slice(3)))}</h3>`; if (/^- /.test(l)) return `<p class="li">${linkify(hl(esc(l.slice(2))))}</p>`; return `<p>${linkify(hl(esc(l)))}</p>`; }).join(''); }
-function holes() { return pe ? ((pe.title || '') + (pe.body || '')).split(PH).length - 1 : 0; }
+function mdHtml(md, urlOf, capOf) { return String(md || '').split('\n').map(l => { if (!l.trim()) return ''; const im = /^!\[\]\(([^)]+)\)$/.exec(l.trim()); if (im) return urlOf && urlOf[im[1]] ? `<img class="inl" src="${esc(urlOf[im[1]])}" alt="사진" loading="lazy">${capOf && capOf(im[1]) ? `<p class="cap">${hl(esc(capOf(im[1])))}</p>` : ''}` : ''; if (/^## /.test(l)) return `<h3>${hl(esc(l.slice(3)))}</h3>`; if (/^- /.test(l)) return `<p class="li">${linkify(hl(esc(l.slice(2))))}</p>`; return `<p>${linkify(hl(esc(l)))}</p>`; }).join(''); }
+const capsOf = p => ({ ...((p.draft || {}).captions || {}), ...(p.captions_edit || {}) });   // 노트북이 쓴 설명 위에 내가 고친 설명
+const factsOf = (p, n) => { const v = ((p.photo_info || {})[n] || {}).facts; if (Array.isArray(v)) return v; try { const a = JSON.parse(v || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+const textLen = s => String(s || '').replace(/^!\[\].*$/gm, '').replace(/^#+ |^- /gm, '').replace(/\n+/g, '').length;
+function holes() { return pe ? ((pe.title || '') + (pe.body || '') + pe.order.map(n => pe.caps[n] || '').join('')).split(PH).length - 1 : 0; }
 async function openPost(id, row) {
   stopWatch(); view = 'post'; pe = null;
   if (DEMO) return renderPost(row);
@@ -178,7 +183,7 @@ async function photoUrls(p, order) {
   const byName = {}; (p.photos || []).forEach(x => { const path = x && x.path ? x.path : String(x); byName[path.split('/').pop()] = path; });
   const fx = p.photos_fixed || {}, inf = p.photo_info || {};   // 노트북이 보정한 사진이 있으면 그것을, 1번이 간판이면 자른 사진을 보여 준다
   order.forEach((n, i) => { const cv = i === 0 && inf[n] && inf[n].cover; if (fx[n]) byName[n] = (cv && fx[cv]) || fx[n]; });
-  return Promise.all(order.map(async n => { if (DEMO || !byName[n]) return ''; try { return await FB.S.getDownloadURL(FB.S.ref(FB.st, byName[n])); } catch (e) { return ''; } }));
+  return Promise.all(order.map(async n => { if (DEMO) return 'icon-512.png'; if (!byName[n]) return ''; try { return await FB.S.getDownloadURL(FB.S.ref(FB.st, byName[n])); } catch (e) { return ''; } }));
 }
 function renderPost(p) {
   view = 'post';
@@ -222,43 +227,47 @@ function renderPost(p) {
 }
 async function renderDraft(p, head, bindBack) {
   const d = p.draft || {}, opts = d.title_options || [];
-  pe = { id: p.id, title: p.chosen_title || opts[0] || '', body: p.body_edit || d.body_md || '', order: (p.photo_order || d.photo_order || []).slice(), editing: false };
+  pe = { id: p.id, title: p.chosen_title || opts[0] || '', body: p.body_edit || d.body_md || '', order: (p.photo_order || d.photo_order || []).slice(), caps: capsOf(p), capEdit: { ...(p.captions_edit || {}) }, answers: (d.questions || []).map(q => ({ q, a: ((p.answers || []).find(x => x.q === q) || {}).a || '' })), editing: false };
   const urls = await photoUrls(p, pe.order);
   if (view !== 'post') return;
   const urlOf = {}; pe.order.forEach((n, i) => urlOf[n] = urls[i]);
-  const prevHtml = () => d.layout_md && pe.body === (d.body_md || '') && pe.order.join() === (d.photo_order || []).join() ? mdHtml(d.layout_md, urlOf) : (d.layout_md ? '<p class="hint">글이나 사진 순서를 바꿨어요. 사진 자리는 올릴 때 새로 맞춰요.</p>' : '') + mdHtml(pe.body);
+  const prevHtml = () => d.layout_md && pe.body === (d.body_md || '') && pe.order.join() === (d.photo_order || []).join() ? mdHtml(d.layout_md, urlOf, n => pe.caps[n]) : (d.layout_md ? '<p class="hint">글이나 사진 순서를 바꿨어요. 사진 자리는 올릴 때 새로 맞춰요.</p>' : '') + mdHtml(pe.body);
   $app.innerHTML = `${head('초안')}<div class="scroll">
     ${d.source === 'template' ? '<div class="card warnc"><p class="lead">글 생성이 잘 안 돼서 적은 내용만 정리했어요. 고쳐줘로 다시 써 달라고 할 수 있어요.</p></div>' : ''}
     ${d.search_note ? `<p class="hint">${esc(d.search_note)}</p>` : ''}
     <div class="sec"><h2>제목 <small>하나 고르거나 직접 고쳐요</small></h2><div class="opts">${opts.map((t, i) => `<button class="opt${pe.title === t ? ' on' : ''}" data-o="${i}" aria-pressed="${pe.title === t}"><span class="n">${i + 1}</span><span>${hl(esc(t))}</span></button>`).join('')}</div>
       <input id="ttl" value="${esc(pe.title)}" aria-label="제목" style="margin-top:8px"></div>
     <div id="holes"></div>
-    <div class="sec"><h2>본문 <small><button class="lnk" id="edit">${I.pen}직접 고치기</button></small></h2><div class="card prev" id="prev">${prevHtml()}</div><textarea id="bed" rows="16" hidden>${esc(pe.body)}</textarea></div>
-    <div class="sec"><h2>사진 순서 <small>1번이 대표 사진</small></h2>${d.photo_note ? `<p class="hint">${esc(d.photo_note)}</p>` : ''}<div class="phs" id="pord"></div></div>
+    <div class="sec"><h2>본문 <small><button class="lnk" id="edit">${I.pen}직접 고치기</button></small></h2><p class="hint" id="cnt"></p><div class="card prev" id="prev">${prevHtml()}</div><textarea id="bed" rows="16" hidden>${esc(pe.body)}</textarea></div>
+    ${pe.answers.length ? `<div class="sec"><h2>더 알려 주세요 <small>아는 것만 적어요</small></h2><div class="card">${pe.answers.map((x, i) => `<label class="qa"><span>${esc(x.q)}</span><textarea rows="2" maxlength="500" data-q="${i}" placeholder="비워 두면 글에 넣지 않아요">${esc(x.a)}</textarea></label>`).join('')}<button class="btn wide" id="ans">답하고 다시 쓰기</button></div></div>` : ''}
+    <div class="sec"><h2>사진과 설명 <small>1번이 대표 사진</small></h2>${d.photo_note ? `<p class="hint">${esc(d.photo_note)}</p>` : ''}<div class="phs" id="pord"></div></div>
     <div id="rv" class="sec" hidden><h2>어떻게 고칠까요?</h2><div class="rvrow"><input id="rvn" maxlength="500" placeholder="예: 더 짧게, 주차는 건물 뒤 공영주차장"><button class="btn pri" id="rvs">보내기</button></div><p class="hint">적은 사실은 글에 그대로 반영돼요.</p></div>
   </div>
   <div class="bar"><div><button class="btn" id="dis">버림</button><button class="btn" id="fix">고쳐줘</button><button class="btn pri" id="ok">${I.check}올려</button></div></div>`;
   bindBack();
-  const paintOrder = () => { g('pord').innerHTML = pe.order.map((n, i) => `<div class="ph"><img src="${urlOf[n] || ''}" alt="사진 ${i + 1}"><div class="no">${i + 1}번${i === 0 ? '<small>대표 사진</small>' : ''}</div><button class="ib" data-mv="-1" data-i="${i}" aria-label="앞으로" ${i === 0 ? 'disabled' : ''}>${I.up}</button><button class="ib" data-mv="1" data-i="${i}" aria-label="뒤로" ${i === pe.order.length - 1 ? 'disabled' : ''}>${I.down}</button></div>`).join('');
+  const paintOrder = () => { g('pord').innerHTML = pe.order.map((n, i) => `<div class="ph"><img src="${urlOf[n] || ''}" alt="사진 ${i + 1}"><div class="no">${i + 1}번${i === 0 ? '<small>대표 사진</small>' : ''}</div><button class="ib" data-mv="-1" data-i="${i}" aria-label="앞으로" ${i === 0 ? 'disabled' : ''}>${I.up}</button><button class="ib" data-mv="1" data-i="${i}" aria-label="뒤로" ${i === pe.order.length - 1 ? 'disabled' : ''}>${I.down}</button><div class="capb"><textarea rows="3" maxlength="500" data-cap="${esc(n)}" aria-label="사진 ${i + 1} 설명" placeholder="사진 설명 (비워 두면 설명 없이 올라가요)">${esc(pe.caps[n] || '')}</textarea>${factsOf(p, n).length ? `<details><summary>사진에서 읽은 것 ${factsOf(p, n).length}가지</summary><p>${esc(factsOf(p, n).join(' · '))}</p></details>` : ''}</div></div>`).join('');
+    g('pord').querySelectorAll('[data-cap]').forEach(t => t.oninput = () => { pe.caps[t.dataset.cap] = pe.capEdit[t.dataset.cap] = t.value; if (!pe.editing) g('prev').innerHTML = prevHtml(); paintHoles(); saveEdits(p); });
     g('pord').querySelectorAll('[data-mv]').forEach(b => b.onclick = () => { const i = +b.dataset.i, j = i + +b.dataset.mv; [pe.order[i], pe.order[j]] = [pe.order[j], pe.order[i]]; paintOrder(); if (!pe.editing) g('prev').innerHTML = prevHtml(); saveEdits(p); }); };
-  const paintHoles = () => { const n = holes(); g('holes').innerHTML = n ? `<div class="card warnc" style="margin-top:14px"><p class="lead" style="display:flex;gap:8px;align-items:flex-start">${I.alert}<span>빈칸 ${esc(PH)} ${n}곳을 채워야 올릴 수 있어요. 본문 "직접 고치기"로 채우거나, 고쳐줘에 사실을 적어 주세요.</span></p></div>` : ''; g('ok').disabled = n > 0; };
+  const paintHoles = () => { const n = holes(), cl = pe.order.reduce((a, x) => a + textLen(pe.caps[x]), 0); g('cnt').textContent = `본문 ${textLen(pe.body)}자${cl ? ` + 사진 설명 ${cl}자` : ''}`; g('holes').innerHTML = n ? `<div class="card warnc" style="margin-top:14px"><p class="lead" style="display:flex;gap:8px;align-items:flex-start">${I.alert}<span>빈칸 ${esc(PH)} ${n}곳을 채워야 올릴 수 있어요. 본문 "직접 고치기"나 사진 설명에서 채우거나, 고쳐줘에 사실을 적어 주세요.</span></p></div>` : ''; g('ok').disabled = n > 0; };
   paintOrder(); paintHoles();
   document.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { pe.title = opts[+b.dataset.o]; g('ttl').value = pe.title; document.querySelectorAll('[data-o]').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); paintHoles(); saveEdits(p); });
   g('ttl').oninput = () => { pe.title = g('ttl').value; document.querySelectorAll('[data-o]').forEach(x => { const on = opts[+x.dataset.o] === pe.title; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); paintHoles(); saveEdits(p); };
   g('edit').onclick = () => { pe.editing = !pe.editing; g('bed').hidden = !pe.editing; g('prev').hidden = pe.editing; g('edit').innerHTML = pe.editing ? `${I.check}미리보기` : `${I.pen}직접 고치기`; if (pe.editing) { const t = g('bed'); t.focus(); const k = t.value.indexOf(PH); if (k >= 0) t.setSelectionRange(k, k + PH.length); } else g('prev').innerHTML = prevHtml(); };
   g('bed').oninput = () => { pe.body = g('bed').value; paintHoles(); saveEdits(p); };
+  document.querySelectorAll('[data-q]').forEach(t => t.oninput = () => { pe.answers[+t.dataset.q].a = t.value; saveEdits(p); });
+  if (g('ans')) g('ans').onclick = async () => { if (!pe.answers.some(x => x.a.trim())) { toast('답을 하나 이상 적어 주세요'); return; } g('ans').disabled = true; clearTimeout(peSaveT); if (await update(p, { status: 'revise_requested', ...edits(p) }, '보냈어요. 노트북이 답을 넣어 다시 써요(1~2분).') === false) g('ans').disabled = false; };
   g('fix').onclick = () => { g('rv').hidden = false; g('rv').scrollIntoView({ behavior: 'smooth', block: 'center' }); g('rvn').focus(); };
   g('rvs').onclick = async () => { const n = g('rvn').value.trim(); if (!n) { toast('고칠 내용을 한 줄 적어 주세요'); return; } g('rvs').disabled = true; clearTimeout(peSaveT); if (await update(p, { status: 'revise_requested', revise_note: n, ...edits(p) }, '보냈어요. 노트북이 다시 써요(1~2분).') === false) g('rvs').disabled = false; };
   g('dis').onclick = () => { if (confirm('이 초안을 버릴까요? 블로그에 올라가지 않아요.')) { clearTimeout(peSaveT); update(p, { status: 'discarded' }, '버렸어요'); } };
   g('ok').onclick = async () => {
     if (holes()) { paintHoles(); return; }
     if (!pe.title.trim()) { toast('제목을 골라 주세요'); return; }
-    if (!confirm('발행 대기열에 넣을까요?')) return;
+    if (!confirm(pe.answers.some(x => x.a.trim()) ? '적은 답은 "답하고 다시 쓰기"를 눌러야 글에 들어가요. 답을 빼고 이대로 발행 대기열에 넣을까요?' : '발행 대기열에 넣을까요?')) return;
     clearTimeout(peSaveT); g('ok').disabled = true;
     if (await update(p, { status: 'approved', ...edits(p) }, '올렸어요. 노트북이 대기열에 넣어요.') === false) g('ok').disabled = false;
   };
 }
-function edits(p) { const d = p.draft || {}, o = { chosen_title: pe.title.trim(), photo_order: pe.order }; if (pe.body !== (d.body_md || '')) o.body_edit = pe.body; return o; }
+function edits(p) { const d = p.draft || {}, o = { chosen_title: pe.title.trim(), photo_order: pe.order }; if (pe.body !== (d.body_md || '')) o.body_edit = pe.body; if (Object.keys(pe.capEdit).length) o.captions_edit = pe.capEdit; const an = pe.answers.filter(x => x.a.trim()); if (an.length || (p.answers || []).length) o.answers = an; return o; }
 function saveEdits(p) { clearTimeout(peSaveT); peSaveT = setTimeout(() => { if (view === 'post' && pe && pe.id === p.id && !DEMO) update(p, { status: 'drafted', ...edits(p) }); }, 1200); }
 
 /* ---- 글 쓰기 ---- */
