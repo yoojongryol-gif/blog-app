@@ -103,6 +103,24 @@ function renderLogin(msg) {
   };
 }
 
+/* ---- 새 버전: 홈 화면 앱은 껐다 켜지 않으면 옛 화면이 남는다. 다시 열 때 확인해 홈이면 새로 고치고, 쓰는 중이면 알리기만 한다 ---- */
+async function checkNew() {
+  try {
+    const r = await fetch('config.js?fresh=' + Date.now(), { cache: 'no-store' }), m = /clientVer:\s*'([^']+)'/.exec(r.ok ? await r.text() : '');
+    if (!m || m[1] === C.clientVer) return;
+    const idle = view === 'home' || (view === 'login' && !(g('em') || {}).value && !(g('pw') || {}).value);
+    if (!idle) { toast('새 버전이 나왔어요. 첫 화면의 새로고침을 누르면 바뀌어요.'); return; }
+    if (sessionStorage.getItem('tried') === m[1]) return;   // 한 버전에 한 번만: 새로 고침이 되풀이되지 않게
+    sessionStorage.setItem('tried', m[1]); location.reload();
+  } catch (e) { }
+}
+
+async function refreshApp() {   // 화면 파일 보관분(caches)만 지운다. 쓰던 글·사진(IndexedDB)과 로그인은 그대로
+  toast('최신 화면을 받는 중…');
+  try { sessionStorage.removeItem('tried'); if (self.caches) await Promise.all((await caches.keys()).filter(k => k.startsWith('blog-app-')).map(k => caches.delete(k))); await Promise.all(['./', 'index.html'].map(u => fetch(u, { cache: 'reload' }))); } catch (e) { toast('인터넷 연결을 확인해 주세요.'); return; }
+  location.reload();
+}
+
 /* ---- 홈: 새 글 / 보관함 / 내 글 ---- */
 async function renderHome() {
   stopWatch(); view = 'home'; cur = null;
@@ -116,8 +134,10 @@ async function renderHome() {
     <div class="list">${dItems.join('') || '<p class="muted">임시저장한 글이 없어요.</p>'}</div>
     <div class="hd"><h2>내 글</h2></div>
     <div class="list" id="mine"><p class="muted">불러오는 중…</p></div>
+    <div style="text-align:center;margin-top:24px"><button class="btn" id="fresh">새로고침</button><p class="hint">화면 버전 ${esc(C.clientVer.split('-').pop())} · 쓰던 글은 지워지지 않아요</p></div>
   </div>`;
   if (g('out')) g('out').onclick = async () => { if (confirm('로그아웃할까요? 보관함은 이 폰에 그대로 남아요.')) await FB.U.signOut(FB.auth); };
+  g('fresh').onclick = refreshApp;
   g('new').onclick = async () => { cur = newDraft(); renderEditor(); };
   document.querySelectorAll('[data-d]').forEach(b => b.onclick = async () => { cur = await dbGet('drafts', b.dataset.d); if (cur) renderEditor(); });
   loadMine();
@@ -234,6 +254,7 @@ async function renderDraft(p, head, bindBack) {
   const prevHtml = () => d.layout_md && pe.body === (d.body_md || '') && pe.order.join() === (d.photo_order || []).join() ? mdHtml(d.layout_md, urlOf, n => pe.caps[n]) : (d.layout_md ? '<p class="hint">글이나 사진 순서를 바꿨어요. 사진 자리는 올릴 때 새로 맞춰요.</p>' : '') + mdHtml(pe.body);
   $app.innerHTML = `${head('초안')}<div class="scroll">
     ${d.source === 'template' ? '<div class="card warnc"><p class="lead">글 생성이 잘 안 돼서 적은 내용만 정리했어요. 고쳐줘로 다시 써 달라고 할 수 있어요.</p></div>' : ''}
+    ${d.body_md && !d.captions ? '<p class="hint">사진 설명이 생기기 전에 만든 초안이에요. 고쳐줘로 다시 쓰면 사진마다 설명이 붙어요.</p>' : ''}
     ${d.search_note ? `<p class="hint">${esc(d.search_note)}</p>` : ''}
     <div class="sec"><h2>제목 <small>하나 고르거나 직접 고쳐요</small></h2><div class="opts">${opts.map((t, i) => `<button class="opt${pe.title === t ? ' on' : ''}" data-o="${i}" aria-pressed="${pe.title === t}"><span class="n">${i + 1}</span><span>${hl(esc(t))}</span></button>`).join('')}</div>
       <input id="ttl" value="${esc(pe.title)}" aria-label="제목" style="margin-top:8px"></div>
@@ -406,6 +427,7 @@ function uploadFail(msg, partial) {
 }
 
 async function boot() {
+  if (!DEMO) { document.addEventListener('visibilitychange', () => { if (!document.hidden) checkNew(); }); checkNew(); }
   if ('serviceWorker' in navigator && !DEMO && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
   if (DEMO) { user = { uid: 'demo' }; if (Q.get('demo') === 'login') return renderLogin(); if (Q.get('demo') === 'edit') { cur = newDraft(); cur.type = 'food'; cur.fields = { name: '성수 칼국수', area: '성수동', with: '가족', taste: '국물이 진하고 면이 쫄깃' }; cur.menu = [{ name: '바지락 칼국수', price: '10,000원' }, { name: '김치 만두', price: '6,000원' }]; cur.ratings = { overall: 4, taste: 4.5, price: 3.5 }; return renderEditor(); } return renderHome(); }
