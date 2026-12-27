@@ -10,7 +10,7 @@ window.APP_CONFIG = {
   collection: 'blog_posts',
   inbox: 'blog_inbox',          // Storage: blog_inbox/{uid}/{postId}/NN.jpg
   maxSide: 2048, jpegQuality: 0.86, maxBytes: 9.5 * 1024 * 1024, maxPhotos: 40,
-  clientVer: 'blog-app-7',
+  clientVer: 'blog-app-8',
   /* 글 종류별 세부 항목. 모든 칸은 선택 입력(비우면 글에서 빠짐). kind: text|area|date|choice|menu */
   types: [
     { id: 'food', name: '맛집', nearby: '정확한 주소·전화·영업시간·주변 가볼 곳을 검색해 덧붙여요', fields: [
@@ -32,7 +32,7 @@ window.APP_CONFIG = {
       { k: 'intensity', l: '강도', kind: 'choice', opts: ['가볍게', '보통', '힘들게'] }, { k: 'condition', l: '컨디션' },
       { k: 'feeling', l: '느낀 점', kind: 'area' }, { k: 'next', l: '다음 목표' }],
       ratings: [['satisfaction', '오늘 만족도']] },
-    { id: 'trip', name: '여행·나들이', nearby: '정확한 주소·영업시간·주차·대중교통·주변 가볼 곳을 검색해 덧붙여요', fields: [
+    { id: 'trip', name: '여행·나들이', nearby: '근처 관광지 추천 코스와 근처 맛집을 검색해 덧붙여요', fields: [
       { k: 'place', l: '장소' }, { k: 'date', l: '날짜', kind: 'date' },
       { k: 'with', l: '누구와', kind: 'choice', opts: ['혼자', '가족', '친구', '연인'] }, { k: 'transport', l: '이동 방법' },
       { k: 'cost', l: '입장료·비용' }, { k: 'good', l: '좋았던 것', kind: 'area' }, { k: 'bad', l: '아쉬운 것', kind: 'area' },
