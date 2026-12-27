@@ -128,3 +128,5 @@ mark{background:#ffe08a;color:#2b2420;border-radius:4px;padding:0 3px;font-weigh
 .ph{flex-wrap:wrap}.capb{flex:1 0 100%}.capb textarea{width:100%;min-height:84px;font-size:16px;line-height:1.6}
 .capb details{margin-top:4px;font-size:13px;color:var(--sub)}.capb summary{min-height:36px;display:flex;align-items:center;cursor:pointer}.capb details p{margin:0 0 6px;line-height:1.6}
 .qa{display:block;margin-bottom:14px}.qa span{display:block;font-size:15px;line-height:1.55;margin-bottom:6px}.qa textarea{width:100%;font-size:16px;line-height:1.6}
+.more{margin-top:18px;border-top:1px solid var(--line)}.more>summary{min-height:52px;display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;cursor:pointer}.more>summary::before{content:'＋';color:var(--acc)}.more[open]>summary::before{content:'－'}.more>summary small{color:var(--sub);font-weight:500;font-size:13px}
+#opn{min-height:140px;font-size:17px;line-height:1.7}
