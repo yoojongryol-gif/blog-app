@@ -40,8 +40,8 @@ const dbGet = (st, k) => tx(st, 'readonly', s => s.get(k));
 const dbDel = (st, k) => tx(st, 'readwrite', s => s.delete(k));
 const dbAll = st => tx(st, 'readonly', s => s.getAll());
 
-function newDraft() { return { id: uid8(), type: null, fields: {}, menu: [], custom: [], ratings: {}, nearby_on: false, photos: [], postId: null, uploaded: {}, created: Date.now(), updated: Date.now() }; }
-function isEmpty(d) { return !d.type && !d.photos.length && !Object.values(d.fields).some(v => v) && !d.custom.length && !d.menu.length; }
+function newDraft() { return { id: uid8(), type: null, fields: {}, menu: [], custom: [], ratings: {}, nearby_on: true, opinion: '', photos: [], postId: null, uploaded: {}, created: Date.now(), updated: Date.now() }; }
+function isEmpty(d) { return !d.type && !d.photos.length && !Object.values(d.fields).some(v => v) && !d.custom.length && !d.menu.length && !(d.opinion || '').trim(); }
 async function saveNow() { clearTimeout(saveT); if (!cur) return; cur.updated = Date.now(); try { await dbPut('drafts', cur); const s = g('saved'); if (s) s.textContent = '저장됨'; } catch (e) { toast('임시저장에 실패했어요. 저장 공간을 확인해 주세요.'); } }
 function saveSoon() { const s = g('saved'); if (s) s.textContent = '저장 중…'; clearTimeout(saveT); saveT = setTimeout(saveNow, 500); }
 async function thumbUrl(pid) { if (thumbs.has(pid)) return thumbs.get(pid); const p = await dbGet('photos', pid); if (!p) return ''; const u = URL.createObjectURL(p.blob); thumbs.set(pid, u); return u; }
@@ -309,6 +309,14 @@ function fieldHtml(f) {
   if (f.kind === 'area') return `<div class="fld"><label for="${id}">${esc(f.l)}</label><textarea id="${id}" data-f="${f.k}" rows="${f.rows || 3}" placeholder="${esc(f.ph || '')}">${esc(v || '')}</textarea></div>`;
   return `<div class="fld"><label for="${id}">${esc(f.l)}</label><input id="${id}" data-f="${f.k}" type="${f.kind === 'date' ? 'date' : 'text'}" value="${esc(v || '')}" placeholder="${esc(f.ph || '')}"></div>`;
 }
+const OP = {   // 종류마다 의견을 끌어내는 질문. 답은 custom_fields 의 '내 의견' 으로 보낸다
+  food: ['맛은 어땠나요?', '예: 국물이 구수한데 조금 짰다. 고기보다 해물이 나았고, 양은 넉넉했다.'],
+  product: ['써 보니 어땠나요?', '예: 가볍고 조용한데 흡입력은 아쉽다. 침대 밑 청소가 편해졌다.'],
+  workout: ['오늘 운동은 어땠나요?', '예: 5km를 쉬지 않고 뛰었다. 3km부터 힘들었지만 기분은 좋았다.'],
+  trip: ['가 보니 어땠나요?', '예: 단풍이 한창이었다. 사람이 많아 주차가 힘들었다.'],
+  daily: ['어떤 순간이었나요?', '예: 출근길에 산 커피. 생각보다 진했다.']
+};
+const moreOpen = t => cur.more || t.fields.some(f => cur.fields[f.k]) || cur.menu.length > 0 || cur.custom.length > 0 || Object.values(cur.ratings).some(v => v != null);
 async function renderEditor(keepScroll) {
   view = 'edit'; const y = keepScroll ? window.scrollY : 0; const t = cur.type ? TYPE(cur.type) : null;
   const ph = await Promise.all(cur.photos.map(async (pid, i) => `<div class="ph" data-ph="${pid}"><img src="${await thumbUrl(pid)}" alt="사진 ${i + 1}"><div class="no">${i + 1}번${i === 0 ? '<small>대표 사진</small>' : ''}</div><button class="ib" data-mv="-1" aria-label="앞으로" ${i === 0 ? 'disabled' : ''}>${I.up}</button><button class="ib" data-mv="1" aria-label="뒤로" ${i === cur.photos.length - 1 ? 'disabled' : ''}>${I.down}</button><button class="ib" data-rm aria-label="빼기">${I.trash}</button></div>`));
@@ -319,10 +327,12 @@ async function renderEditor(keepScroll) {
       <div class="addph"><button class="btn" id="bcam">${I.cam}바로 찍기</button><button class="btn" id="balb">${I.img}앨범에서 고르기</button></div>
       <input type="file" id="fcam" accept="image/*" capture="environment" hidden><input type="file" id="falb" accept="image/*" multiple hidden>
       <div class="phs" id="phs">${ph.join('')}</div></div>
-    ${t ? `<div class="sec"><h2>내용 <small>모두 비워도 돼요 · 빈 칸은 글에서 빠져요</small></h2>${t.fields.map(fieldHtml).join('')}</div>
+    ${t ? `<div class="sec"><h2>${esc(OP[cur.type][0])} <small>이것만 적으면 돼요</small></h2><textarea id="opn" rows="5" maxlength="2000" placeholder="${esc(OP[cur.type][1])}">${esc(cur.opinion || '')}</textarea><p class="hint">제목, 본문, 사진 설명, 태그는 사진과 이 의견으로 자동으로 써요.</p></div>
+    <details class="more" id="more"${moreOpen(t) ? ' open' : ''}><summary>더 적기 <small>안 적어도 돼요</small></summary>
+    <div class="sec"><h2>내용 <small>모두 비워도 돼요 · 빈 칸은 글에서 빠져요</small></h2>${t.fields.map(fieldHtml).join('')}</div>
     ${t.ratings.length ? `<div class="sec"><h2>별점 <small>0.5점 단위 · 안 누르면 생략</small></h2><div class="card" style="padding:4px 12px" id="rates">${t.ratings.map(([k, l], i) => rateRow(k, l, i)).join('')}</div><p class="hint">별 왼쪽 절반을 누르면 0.5점이에요.</p></div>` : ''}
     <div class="sec cust"><h2>내가 만든 칸 <small>예: 콜키지, 키즈존</small></h2><div id="cust">${cur.custom.map((c, i) => `<div class="cr"><div class="cc"><input data-ci="${i}" data-ck="label" value="${esc(c.label)}" placeholder="칸 이름"><textarea data-ci="${i}" data-ck="value" rows="2" placeholder="내용">${esc(c.value)}</textarea></div><button class="ib" data-cdel="${i}" aria-label="이 칸 지우기">${I.x}</button></div>`).join('')}</div><button class="btn ghost addrow wide" id="addc">${I.plus}항목 추가</button></div>
-    ${t.nearby ? `<div class="sec"><div class="card" style="padding:4px 14px"><div class="sw" id="nb" role="switch" tabindex="0" aria-checked="${!!cur.nearby_on}"><span class="tx">주변 정보 찾아 넣기<small>${esc(t.nearby)} · 검색에 있는 것만, 출처 표시</small></span><span class="tg"></span></div></div></div>` : ''}`
+    ${t.nearby ? `<div class="sec"><div class="card" style="padding:4px 14px"><div class="sw" id="nb" role="switch" tabindex="0" aria-checked="${!!cur.nearby_on}"><span class="tx">주변 정보 찾아 넣기<small>${esc(t.nearby)} · 검색에 있는 것만, 출처 표시</small></span><span class="tg"></span></div></div></div>` : ''}</details>`
     : `<div class="sec"><div class="card"><p class="muted">글 종류를 고르면 알맞은 칸이 나와요. 사진만 먼저 넣어 둬도 보관함에 저장돼요.</p></div></div>`}
   </div>
   <div class="bar"><div><button class="btn" id="sv">임시저장</button><button class="btn pri" id="go">${I.check}초안 만들기</button></div></div>`;
@@ -342,6 +352,8 @@ function bindEditor() {
     row.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => { const i = cur.photos.indexOf(pid), j = i + Number(b.dataset.mv); if (j < 0 || j >= cur.photos.length) return; [cur.photos[i], cur.photos[j]] = [cur.photos[j], cur.photos[i]]; saveNow(); renderEditor(true); });
     row.querySelector('[data-rm]').onclick = async () => { cur.photos = cur.photos.filter(x => x !== pid); await dbDel('photos', pid); const u = thumbs.get(pid); if (u) { URL.revokeObjectURL(u); thumbs.delete(pid); } saveNow(); renderEditor(true); };
   });
+  if (g('opn')) g('opn').oninput = () => { cur.opinion = g('opn').value; saveSoon(); };
+  if (g('more')) g('more').ontoggle = () => { cur.more = g('more').open; };
   document.querySelectorAll('[data-f]').forEach(el => el.oninput = () => { cur.fields[el.dataset.f] = el.value; saveSoon(); });
   document.querySelectorAll('[data-c]').forEach(box => box.querySelectorAll('.chip').forEach(b => b.onclick = () => { const k = box.dataset.c, o = b.dataset.o; cur.fields[k] = cur.fields[k] === o ? null : o; box.querySelectorAll('.chip').forEach(x => { const on = cur.fields[k] === x.dataset.o; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); saveSoon(); }));
   document.querySelectorAll('[data-m]').forEach(el => el.oninput = () => { cur.menu[+el.dataset.m][el.dataset.mk] = el.value; saveSoon(); });
@@ -369,11 +381,13 @@ function payload() {
   }
   const ratings = {}; for (const [k] of t.ratings) ratings[k] = cur.ratings[k] == null ? null : cur.ratings[k];
   const custom_fields = cur.custom.map(c => ({ label: (c.label || '').trim(), value: (c.value || '').trim() })).filter(c => c.label && c.value);
+  if ((cur.opinion || '').trim()) custom_fields.unshift({ label: '내 의견', value: cur.opinion.trim() });
   return { type: cur.type, fields, custom_fields, ratings, nearby_on: !!(t.nearby && cur.nearby_on) };
 }
 async function startUpload() {
   if (!cur.type) { toast('글 종류를 먼저 골라 주세요'); window.scrollTo(0, 0); return; }
   if (!cur.photos.length) { toast('사진을 한 장 이상 넣어 주세요'); return; }
+  if (!(cur.opinion || '').trim() && !moreOpen(TYPE(cur.type)) && !confirm('의견이 비어 있어요. 사진만으로 짧은 글을 만들고 의견은 나중에 여쭤볼까요?')) { g('opn').focus(); return; }
   const half = cur.custom.find(c => (c.label || '').trim() && !(c.value || '').trim() || !(c.label || '').trim() && (c.value || '').trim());
   if (half && !confirm('이름이나 내용이 빈 "내가 만든 칸"은 빠져요. 계속할까요?')) return;
   await saveNow(); renderUpload();
