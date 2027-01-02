@@ -130,3 +130,4 @@ mark{background:#ffe08a;color:#2b2420;border-radius:4px;padding:0 3px;font-weigh
 .qa{display:block;margin-bottom:14px}.qa span{display:block;font-size:15px;line-height:1.55;margin-bottom:6px}.qa textarea{width:100%;font-size:16px;line-height:1.6}
 .more{margin-top:18px;border-top:1px solid var(--line)}.more>summary{min-height:52px;display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;cursor:pointer}.more>summary::before{content:'＋';color:var(--acc)}.more[open]>summary::before{content:'－'}.more>summary small{color:var(--sub);font-weight:500;font-size:13px}
 #opn{min-height:140px;font-size:17px;line-height:1.7}
+.hint+.fld{margin-top:16px}
