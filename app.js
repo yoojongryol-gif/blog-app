@@ -40,8 +40,8 @@ const dbGet = (st, k) => tx(st, 'readonly', s => s.get(k));
 const dbDel = (st, k) => tx(st, 'readwrite', s => s.delete(k));
 const dbAll = st => tx(st, 'readonly', s => s.getAll());
 
-function newDraft() { return { id: uid8(), type: null, fields: {}, menu: [], custom: [], ratings: {}, nearby_on: true, opinion: '', photos: [], postId: null, uploaded: {}, created: Date.now(), updated: Date.now() }; }
-function isEmpty(d) { return !d.type && !d.photos.length && !Object.values(d.fields).some(v => v) && !d.custom.length && !d.menu.length && !(d.opinion || '').trim(); }
+function newDraft() { return { id: uid8(), type: null, fields: {}, menu: [], custom: [], ratings: {}, nearby_on: true, opinion: '', tlink: '', photos: [], postId: null, uploaded: {}, created: Date.now(), updated: Date.now() }; }
+function isEmpty(d) { return !d.type && !d.photos.length && !Object.values(d.fields).some(v => v) && !d.custom.length && !d.menu.length && !(d.opinion || '').trim() && !(d.tlink || '').trim(); }
 async function saveNow() { clearTimeout(saveT); if (!cur) return; cur.updated = Date.now(); try { await dbPut('drafts', cur); const s = g('saved'); if (s) s.textContent = '저장됨'; } catch (e) { toast('임시저장에 실패했어요. 저장 공간을 확인해 주세요.'); } }
 function saveSoon() { const s = g('saved'); if (s) s.textContent = '저장 중…'; clearTimeout(saveT); saveT = setTimeout(saveNow, 500); }
 async function thumbUrl(pid) { if (thumbs.has(pid)) return thumbs.get(pid); const p = await dbGet('photos', pid); if (!p) return ''; const u = URL.createObjectURL(p.blob); thumbs.set(pid, u); return u; }
@@ -147,7 +147,10 @@ const DEMO_DRAFT = { title_options: ['성수동 칼국수 솔직후기', '가족
   layout_md: '![](01.jpg)\n\n## 먹은 것\n바지락 칼국수를 먹었다. 국물이 진하고 면이 쫄깃했다.\n\n![](02.jpg)\n\n## 아쉬운 점\n주차는 [사장님 확인].',
   captions: { '01.jpg': '가게 앞 간판이에요. 흰 바탕에 가게 이름이 적혀 있어요.', '02.jpg': '바지락 칼국수예요. 바지락이 면 위에 올라가 있어요.' }, questions: ['같이 간 가족은 어떤 점을 좋아했나요?', '두 번째 사진의 반찬 이름을 아시나요?'],
   photo_order: ['01.jpg', '02.jpg'], fill_needed: ['주차는 [사장님 확인].'], nearby_sources: [] };
+const DEMO_TRIP = { title_options: ['가을 범어사 나들이', '단풍 든 범어사 산책', '범어사와 근처 추천 코스'], tags: ['범어사', '부산여행'], category: 9, source: 'llm', search_note: '', captions: {}, questions: [], photo_order: [], fill_needed: [], nearby_sources: [],
+  body_md: '[광고] 이 글은 네이버 여행 커넥트 활동의 일환으로, 아래 링크로 예약이 이루어지면 수수료를 제공받습니다.\n\n## 한눈에 보기\n- 장소: 범어사\n\n## 단풍길\n단풍이 한창이라 걷기 좋았다.\n\n## 함께 둘러보는 추천 코스\n범어사에서 가까운 곳을 이어 본 코스예요.\n\n- 범어사 (다녀온 곳)\n- 금정산성 (부산 금정구)\n\n## 이 지역 여행 상품 (광고)\n직접 이용해 본 상품은 아닙니다.\n\nhttps://naver.me/example' };
 const DEMO_ROWS = [
+  { id: 'd6', type: 'trip', fields: { place: '범어사' }, status: 'drafted', draft: DEMO_TRIP, photos: [], created_at: Date.now() - 1e5 },
   { id: 'd1', type: 'food', fields: { name: '성수 칼국수' }, status: 'drafted', draft: DEMO_DRAFT, photo_info: { '01.jpg': { facts: '["흰 바탕 간판","유리문"]' }, '02.jpg': { facts: '["바지락","흰 그릇","배추김치"]' } }, photos: [{ path: '01.jpg' }, { path: '02.jpg' }], created_at: Date.now() - 3e5 },
   { id: 'd2', type: 'food', fields: { name: '무거동 국밥' }, status: 'pick_place', candidates: [{ name: '무거국밥 본점', category: '한식>국밥', address: '울산 남구 무거동 1' }, { name: '무거국밥 2호점', category: '한식>국밥', address: '울산 남구 무거동 2' }], photos: [{ path: '01.jpg' }], created_at: Date.now() - 6e5 },
   { id: 'd3', type: 'product', fields: { name: '무선 청소기' }, status: 'submitted', photos: [1, 2], created_at: Date.now() - 864e5 },
@@ -258,7 +261,7 @@ async function renderDraft(p, head, bindBack) {
     ${d.search_note ? `<p class="hint">${esc(d.search_note)}</p>` : ''}
     <div class="sec"><h2>제목 <small>하나 고르거나 직접 고쳐요</small></h2><div class="opts">${opts.map((t, i) => `<button class="opt${pe.title === t ? ' on' : ''}" data-o="${i}" aria-pressed="${pe.title === t}"><span class="n">${i + 1}</span><span>${hl(esc(t))}</span></button>`).join('')}</div>
       <input id="ttl" value="${esc(pe.title)}" aria-label="제목" style="margin-top:8px"></div>
-    <div id="holes"></div>
+    <div id="holes"></div><p class="hint" id="adn" hidden>제휴 링크가 있어 올릴 때 첫 줄에 광고 문구를 자동으로 넣어요.</p>
     <div class="sec"><h2>본문 <small><button class="lnk" id="edit">${I.pen}직접 고치기</button></small></h2><p class="hint" id="cnt"></p><div class="card prev" id="prev">${prevHtml()}</div><textarea id="bed" rows="16" hidden>${esc(pe.body)}</textarea></div>
     ${pe.answers.length ? `<div class="sec"><h2>더 알려 주세요 <small>아는 것만 적어요</small></h2><div class="card">${pe.answers.map((x, i) => `<label class="qa"><span>${esc(x.q)}</span><textarea rows="2" maxlength="500" data-q="${i}" placeholder="비워 두면 글에 넣지 않아요">${esc(x.a)}</textarea></label>`).join('')}<button class="btn wide" id="ans">답하고 다시 쓰기</button></div></div>` : ''}
     <div class="sec"><h2>사진과 설명 <small>1번이 대표 사진</small></h2>${d.photo_note ? `<p class="hint">${esc(d.photo_note)}</p>` : ''}<div class="phs" id="pord"></div></div>
@@ -269,7 +272,8 @@ async function renderDraft(p, head, bindBack) {
   const paintOrder = () => { g('pord').innerHTML = pe.order.map((n, i) => `<div class="ph"><img src="${urlOf[n] || ''}" alt="사진 ${i + 1}"><div class="no">${i + 1}번${i === 0 ? '<small>대표 사진</small>' : ''}</div><button class="ib" data-mv="-1" data-i="${i}" aria-label="앞으로" ${i === 0 ? 'disabled' : ''}>${I.up}</button><button class="ib" data-mv="1" data-i="${i}" aria-label="뒤로" ${i === pe.order.length - 1 ? 'disabled' : ''}>${I.down}</button><div class="capb"><textarea rows="3" maxlength="500" data-cap="${esc(n)}" aria-label="사진 ${i + 1} 설명" placeholder="사진 설명 (비워 두면 설명 없이 올라가요)">${esc(pe.caps[n] || '')}</textarea>${factsOf(p, n).length ? `<details><summary>사진에서 읽은 것 ${factsOf(p, n).length}가지</summary><p>${esc(factsOf(p, n).join(' · '))}</p></details>` : ''}</div></div>`).join('');
     g('pord').querySelectorAll('[data-cap]').forEach(t => t.oninput = () => { pe.caps[t.dataset.cap] = pe.capEdit[t.dataset.cap] = t.value; if (!pe.editing) g('prev').innerHTML = prevHtml(); paintHoles(); saveEdits(p); });
     g('pord').querySelectorAll('[data-mv]').forEach(b => b.onclick = () => { const i = +b.dataset.i, j = i + +b.dataset.mv; [pe.order[i], pe.order[j]] = [pe.order[j], pe.order[i]]; paintOrder(); if (!pe.editing) g('prev').innerHTML = prevHtml(); saveEdits(p); }); };
-  const paintHoles = () => { const n = holes(), cl = pe.order.reduce((a, x) => a + textLen(pe.caps[x]), 0); g('cnt').textContent = `본문 ${textLen(pe.body)}자${cl ? ` + 사진 설명 ${cl}자` : ''}`; g('holes').innerHTML = n ? `<div class="card warnc" style="margin-top:14px"><p class="lead" style="display:flex;gap:8px;align-items:flex-start">${I.alert}<span>빈칸 ${esc(PH)} ${n}곳을 채워야 올릴 수 있어요. 본문 "직접 고치기"나 사진 설명에서 채우거나, 고쳐줘에 사실을 적어 주세요.</span></p></div>` : ''; g('ok').disabled = n > 0; };
+  const adGone = () => p.type === 'trip' && AFF.test(pe.body) && !/^\[광고\].*수수료(?!.*수 (있|도))/.test(pe.body.trim());
+  const paintHoles = () => { g('adn').hidden = !adGone(); const n = holes(), cl = pe.order.reduce((a, x) => a + textLen(pe.caps[x]), 0); g('cnt').textContent = `본문 ${textLen(pe.body)}자${cl ? ` + 사진 설명 ${cl}자` : ''}`; g('holes').innerHTML = n ? `<div class="card warnc" style="margin-top:14px"><p class="lead" style="display:flex;gap:8px;align-items:flex-start">${I.alert}<span>빈칸 ${esc(PH)} ${n}곳을 채워야 올릴 수 있어요. 본문 "직접 고치기"나 사진 설명에서 채우거나, 고쳐줘에 사실을 적어 주세요.</span></p></div>` : ''; g('ok').disabled = n > 0; };
   paintOrder(); paintHoles();
   document.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { pe.title = opts[+b.dataset.o]; g('ttl').value = pe.title; document.querySelectorAll('[data-o]').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); paintHoles(); saveEdits(p); });
   g('ttl').oninput = () => { pe.title = g('ttl').value; document.querySelectorAll('[data-o]').forEach(x => { const on = opts[+x.dataset.o] === pe.title; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); }); paintHoles(); saveEdits(p); };
@@ -317,6 +321,11 @@ const OP = {   // 종류마다 의견을 끌어내는 질문. 답은 custom_fiel
   daily: ['어떤 순간이었나요?', '예: 출근길에 산 커피. 생각보다 진했다.']
 };
 const FRONT = { trip: 'place' };   // 의견 칸과 함께 꺼내 놓는 칸. 여행은 장소 이름이 있어야 코스와 근처 맛집을 찾는다
+/* 여행 커넥트: 링크 한 칸. 첫 줄 광고 문구와 글 끝 링크는 노트북(photo_post_gen)이 넣는다 */
+const TLINK = '여행 커넥트 링크', AFF = /https?:\/\/(naver\.me|([\w-]+\.)*brandconnect\.naver\.com)\//;
+const linkIn = s => (/https:\/\/[^\s<>"']+/.exec(s || '') || [''])[0];   // 공유 글째 붙여 넣어도 주소만
+const isNaver = u => { try { return /(^|\.)naver\.(me|com)$/.test(new URL(u).hostname); } catch { return false; } };
+const tlinkMsg = () => { const v = (cur.tlink || '').trim(), u = linkIn(v); return !v ? '링크를 넣으면 글 첫 줄에 광고 문구가, 글 끝에 링크가 자동으로 들어가요. 비우면 지금처럼 써요.' : !u ? 'https:// 로 시작하는 주소가 안 보여요. 발급받은 링크를 그대로 붙여 넣어 주세요.' : !isNaver(u) ? '네이버 주소가 아니에요. 여행 커넥트에서 발급받은 링크가 맞는지 봐 주세요.' : '확인했어요. 글 첫 줄에 광고 문구가 자동으로 붙어요.'; };
 const moreOpen = t => cur.more || t.fields.some(f => f.k !== FRONT[t.id] && cur.fields[f.k]) || cur.menu.length > 0 || cur.custom.length > 0 || Object.values(cur.ratings).some(v => v != null);
 async function renderEditor(keepScroll) {
   view = 'edit'; const y = keepScroll ? window.scrollY : 0; const t = cur.type ? TYPE(cur.type) : null;
@@ -328,7 +337,7 @@ async function renderEditor(keepScroll) {
       <div class="addph"><button class="btn" id="bcam">${I.cam}바로 찍기</button><button class="btn" id="balb">${I.img}앨범에서 고르기</button></div>
       <input type="file" id="fcam" accept="image/*" capture="environment" hidden><input type="file" id="falb" accept="image/*" multiple hidden>
       <div class="phs" id="phs">${ph.join('')}</div></div>
-    ${t ? `<div class="sec"><h2>${esc(OP[cur.type][0])} <small>${FRONT[t.id] ? '의견과 장소만 적으면 돼요' : '이것만 적으면 돼요'}</small></h2><textarea id="opn" rows="5" maxlength="2000" placeholder="${esc(OP[cur.type][1])}">${esc(cur.opinion || '')}</textarea><p class="hint">제목, 본문, 사진 설명, 태그는 사진과 이 의견으로 자동으로 써요.</p>${FRONT[t.id] ? fieldHtml(t.fields.find(f => f.k === FRONT[t.id])) + '<p class="hint">장소를 적으면 근처 관광지를 묶은 추천 코스와 근처 맛집을 찾아 글 끝에 붙여요.</p>' : ''}</div>
+    ${t ? `<div class="sec"><h2>${esc(OP[cur.type][0])} <small>${FRONT[t.id] ? '의견과 장소만 적으면 돼요' : '이것만 적으면 돼요'}</small></h2><textarea id="opn" rows="5" maxlength="2000" placeholder="${esc(OP[cur.type][1])}">${esc(cur.opinion || '')}</textarea><p class="hint">제목, 본문, 사진 설명, 태그는 사진과 이 의견으로 자동으로 써요.</p>${FRONT[t.id] ? fieldHtml(t.fields.find(f => f.k === FRONT[t.id])) + '<p class="hint">장소를 적으면 근처 관광지를 묶은 추천 코스와 근처 맛집을 찾아 글 끝에 붙여요.</p>' : ''}${t.id === 'trip' ? `<div class="fld"><label for="tl">${TLINK} (선택)</label><input id="tl" type="url" inputmode="url" autocapitalize="off" autocorrect="off" value="${esc(cur.tlink || '')}" placeholder="https://naver.me/..."></div><p class="hint" id="tlm">${esc(tlinkMsg())}</p>` : ''}</div>
     <details class="more" id="more"${moreOpen(t) ? ' open' : ''}><summary>더 적기 <small>안 적어도 돼요</small></summary>
     <div class="sec"><h2>내용 <small>모두 비워도 돼요 · 빈 칸은 글에서 빠져요</small></h2>${t.fields.filter(f => f.k !== FRONT[t.id]).map(fieldHtml).join('')}</div>
     ${t.ratings.length ? `<div class="sec"><h2>별점 <small>0.5점 단위 · 안 누르면 생략</small></h2><div class="card" style="padding:4px 12px" id="rates">${t.ratings.map(([k, l], i) => rateRow(k, l, i)).join('')}</div><p class="hint">별 왼쪽 절반을 누르면 0.5점이에요.</p></div>` : ''}
@@ -360,6 +369,7 @@ function bindEditor() {
   document.querySelectorAll('[data-m]').forEach(el => el.oninput = () => { cur.menu[+el.dataset.m][el.dataset.mk] = el.value; saveSoon(); });
   document.querySelectorAll('[data-mdel]').forEach(b => b.onclick = () => { cur.menu.splice(+b.dataset.mdel, 1); saveNow(); renderEditor(true); });
   if (g('addm')) g('addm').onclick = () => { cur.menu.push({ name: '', price: '' }); saveNow(); renderEditor(true).then(() => { const l = document.querySelectorAll('[data-mk=name]'); l[l.length - 1]?.focus(); }); };
+  if (g('tl')) g('tl').oninput = () => { cur.tlink = g('tl').value; g('tlm').textContent = tlinkMsg(); saveSoon(); };
   document.querySelectorAll('[data-ci]').forEach(el => el.oninput = () => { cur.custom[+el.dataset.ci][el.dataset.ck] = el.value; saveSoon(); });
   document.querySelectorAll('[data-cdel]').forEach(b => b.onclick = () => { cur.custom.splice(+b.dataset.cdel, 1); saveNow(); renderEditor(true); });
   if (g('addc')) g('addc').onclick = () => { cur.custom.push({ label: '', value: '' }); saveNow(); renderEditor(true).then(() => { const l = document.querySelectorAll('[data-ck=label]'); l[l.length - 1]?.focus(); }); };
@@ -383,6 +393,7 @@ function payload() {
   const ratings = {}; for (const [k] of t.ratings) ratings[k] = cur.ratings[k] == null ? null : cur.ratings[k];
   const custom_fields = cur.custom.map(c => ({ label: (c.label || '').trim(), value: (c.value || '').trim() })).filter(c => c.label && c.value);
   if ((cur.opinion || '').trim()) custom_fields.unshift({ label: '내 의견', value: cur.opinion.trim() });
+  if (cur.type === 'trip' && linkIn(cur.tlink)) custom_fields.push({ label: TLINK, value: linkIn(cur.tlink) });
   return { type: cur.type, fields, custom_fields, ratings, nearby_on: !!(t.nearby && cur.nearby_on) };
 }
 async function startUpload() {
@@ -390,6 +401,10 @@ async function startUpload() {
   if (!cur.photos.length) { toast('사진을 한 장 이상 넣어 주세요'); return; }
   if (!(cur.opinion || '').trim() && !moreOpen(TYPE(cur.type)) && !confirm('의견이 비어 있어요. 사진만으로 짧은 글을 만들고 의견은 나중에 여쭤볼까요?')) { g('opn').focus(); return; }
   if (FRONT[cur.type] && cur.nearby_on && !(cur.fields[FRONT[cur.type]] || '').trim() && !confirm('장소 이름이 비어 있어 추천 코스와 근처 맛집을 찾지 못해요. 그대로 만들까요?')) { g('f_' + FRONT[cur.type]).focus(); return; }
+  if (cur.type === 'trip' && (cur.tlink || '').trim()) {
+    if (!linkIn(cur.tlink)) { toast('여행 커넥트 링크는 https:// 로 시작해야 해요'); g('tl').focus(); return; }
+    if (!isNaver(linkIn(cur.tlink)) && !confirm('네이버 주소가 아니에요. 그래도 여행 커넥트 링크로 넣을까요?')) { g('tl').focus(); return; }
+  }
   const half = cur.custom.find(c => (c.label || '').trim() && !(c.value || '').trim() || !(c.label || '').trim() && (c.value || '').trim());
   if (half && !confirm('이름이나 내용이 빈 "내가 만든 칸"은 빠져요. 계속할까요?')) return;
   await saveNow(); renderUpload();
